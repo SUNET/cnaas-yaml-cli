@@ -22,7 +22,6 @@ from pydantic import ValidationError, BaseModel
 from rich.console import Console
 from rich.style import Style
 from rich.tree import Tree
-from rich import print
 from rich.text import Text
 from rich.filesize import decimal
 from rich.markup import escape
@@ -197,7 +196,7 @@ class CnaasYamlCliApp(cmd2.Cmd):
         color = cmd2.Color.RED
         if self.valid_repo:
             if self.repo.repo.is_dirty():
-                color = cmd2.Color.LIGHT_CYAN
+                color = cmd2.Color.BRIGHT_CYAN
             else:
                 color = cmd2.Color.GREEN
             path = os.path.split(self.cwd)[-1]
@@ -547,7 +546,10 @@ class CnaasYamlCliApp(cmd2.Cmd):
                                     print(
                                         f"type: {type(current_field)}, {typing.get_args(current_type.annotation)}, {typing.get_origin(current_type.annotation)}")
                                     cmd2.cmd2.rl_force_redisplay()
-                                next_type = typing.get_args(current_type.annotation)[1]
+                                try:
+                                    next_type = typing.get_args(current_type.annotation)[1]
+                                except:
+                                    next_type = None
                         elif type(current_field) == list:
                             if is_last_token:
                                 primary_key = None
@@ -571,7 +573,7 @@ class CnaasYamlCliApp(cmd2.Cmd):
                                 list_items = [cur_match for cur_match in list(map(str, range(len(current_field)+1))) if
                                               cur_match.startswith(tokens[index])]
                                 if not list_items:
-                                    a = CompletionItem(value="0", description="Create new list-entry")
+                                    a = CompletionItem(value="0", descriptive_data="Create new list-entry")
                                     return [a]
                                 return list_items
                             else:
@@ -1099,7 +1101,7 @@ class CnaasYamlCliApp(cmd2.Cmd):
             guide_style="grey50"
         )
         walk_directory(pathlib.Path(self.cwd), tree)
-        print(tree)
+        console.print(tree)
 
     def do_version(self, statement: cmd2.Statement) -> None:
         """Show version"""
