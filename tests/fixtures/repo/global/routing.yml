@@ -1,0 +1,15 @@
+extroute_static:
+  vrfs:
+    - name: CORP
+      ipv4:
+        - destination: 0.0.0.0/0
+          nexthop: 10.0.0.1
+        - destination: 192.168.0.0/16
+          nexthop: 10.0.0.2
+extroute_bgp:
+  vrfs:
+    - name: CORP
+      local_as: 64512
+      neighbor_v4:
+        - peer_ipv4: 10.1.0.1
+          peer_as: 64513

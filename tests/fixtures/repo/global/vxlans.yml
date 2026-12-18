@@ -1,0 +1,10 @@
+vxlans:
+  student:
+    vni: 100100
+    vrf: STUDENT
+    vlan_id: 100
+    vlan_name: STUDENT
+    dhcp_relays:
+      - host: 10.0.0.5
+    groups:
+      - ALL

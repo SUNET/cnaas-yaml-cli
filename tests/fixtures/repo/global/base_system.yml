@@ -1,0 +1,15 @@
+ntp_servers:
+  - host: 10.0.0.1
+  - host: ntp.example.com
+syslog_servers:
+  - host: 10.0.0.2
+    port: 514
+dot1x_multi_host: true
+domain_name: example.com
+port_template_options:
+  ap:
+    description: Access point
+    vlan_config: tagged
+  printer:
+    description: Printer port
+    vlan_config: untagged

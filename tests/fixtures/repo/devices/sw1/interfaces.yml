@@ -1,0 +1,11 @@
+interfaces:
+  - name: Ethernet1
+    ifclass: downlink
+  - name: Ethernet2
+    ifclass: port_template_ap
+    description: AP in room 101
+    tagged_vlan_list:
+      - 100
+      - 200-210
+  - name: Ethernet48
+    ifclass: fabric
