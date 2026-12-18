@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import collections.abc
 import enum
-import os
 import types
 import typing
 from collections.abc import Callable
@@ -93,6 +92,11 @@ def normalize(annotation: Any) -> Node:
     origin = typing.get_origin(annotation)
     args = typing.get_args(annotation)
 
+    # `type X = ...` aliases (used throughout the cnaas-nms datamodel), also when subscripted
+    if isinstance(annotation, typing.TypeAliasType):
+        return normalize(annotation.__value__)
+    if isinstance(origin, typing.TypeAliasType):
+        return normalize(origin.__value__)
     if origin is typing.Annotated:
         return normalize(args[0])
     if origin in (Union, types.UnionType):
@@ -147,7 +151,6 @@ class Completion:
     matches: list[str]
     message: str | None = None  # printed above the prompt
     error: str | None = None  # rich markup, shown instead of matches
-    partial: bool = False  # the match is only a common prefix, don't end the word with a space
 
 
 @dataclass
@@ -224,13 +227,40 @@ def _filter(candidates: list[str], prefix: str) -> list[str]:
     return [c for c in candidates if c.startswith(prefix)]
 
 
+def _annotation_description(annotation: Any) -> str | None:
+    """Description from Field(description=...) inside a (possibly aliased) Annotated type."""
+    if isinstance(annotation, typing.TypeAliasType):
+        return _annotation_description(annotation.__value__)
+    origin = typing.get_origin(annotation)
+    if isinstance(origin, typing.TypeAliasType):
+        return _annotation_description(origin.__value__)
+    args = typing.get_args(annotation)
+    if origin is typing.Annotated:
+        for meta in args[1:]:
+            if isinstance(meta, FieldInfo) and meta.description:
+                return meta.description
+        return _annotation_description(args[0])
+    if origin in (Union, types.UnionType):
+        for arg in args:
+            description = _annotation_description(arg)
+            if description:
+                return description
+    return None
+
+
+def field_description(field: FieldInfo | None) -> str | None:
+    if field is None:
+        return None
+    return field.description or _annotation_description(field.annotation)
+
+
 def describe(cur: Cursor, ctx: Context) -> str:
     lines = []
     if cur.name:
         snippet = ctx.docs(cur.name)
         if snippet:
             lines.append(f"Docs: {snippet}")
-        description = (cur.field.description if cur.field else None) or "No description"
+        description = field_description(cur.field) or "No description"
         lines.append(f"{cur.name}: {description} ({cur.node.label()})")
     return "\n" + "\n\n".join(lines) if lines else ""
 
@@ -245,10 +275,6 @@ def port_template_provider(cur: Cursor, prefix: str, ctx: Context) -> Completion
             f"    port_template_{name}: {description}" for name, description in options.items()
         )
     candidates = _filter(PORT_TEMPLATE_DEFAULTS + [f"port_template_{name}" for name in options], prefix)
-    if len(candidates) > 1:
-        # options are already printed with descriptions, only help readline extend the word
-        common = os.path.commonprefix(candidates)
-        return Completion([common] if common != prefix else [], message=message, partial=True)
     return Completion(candidates, message=message)
 
 

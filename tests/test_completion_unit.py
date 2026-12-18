@@ -128,6 +128,11 @@ def test_complete_data_ignores_model():
     assert completion.complete_data(None, [], "").matches == []
 
 
+def _answer(prompt: str) -> str:
+    """Valid answers for the questions asked when set adds a new list entry."""
+    return "downlink" if "ifclass" in prompt else "1"
+
+
 def _walk_completions(root, data, path, depth):
     """Yield (path, candidate) for every completion reachable from path."""
     result = completion.complete_settings(root, data, path, "")
@@ -164,7 +169,7 @@ def test_every_completion_is_accepted_by_set(filename):
             cursor = completion.resolve(root, data, path)
             is_value = isinstance(cursor, completion.Cursor) and cursor.node.kind in ("scalar", "any")
             if is_value or candidate in (completion.NEW_LIST, completion.NEW_DICT):
-                settings_edit.set_value(root, scratch, path, candidate, ask=lambda prompt: "1")
+                settings_edit.set_value(root, scratch, path, candidate, ask=_answer)
             else:
                 settings_edit._locate(root, scratch, [*path, candidate])
         except settings_edit.SettingsError as e:

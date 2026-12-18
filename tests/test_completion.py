@@ -121,7 +121,15 @@ SET_CASES = [
     ),
     case(
         "set devices/sw1/interfaces.yml interfaces Ethernet1 ifclass port",
-        ["port_template_"],
+        ["port_template_ap", "port_template_printer"],
+    ),
+    case(
+        "set devices/sw1/interfaces.yml interfaces Ethernet1 ifclass ",
+        ["custom", "downlink", "fabric", "mirror", "port_template_ap", "port_template_printer"],
+    ),
+    case(
+        "set devices/sw1/interfaces.yml interfaces Ethernet1 ifclass d",
+        ["downlink"],
     ),
     case(
         "set devices/sw-empty/base_system.yml ",
@@ -203,12 +211,6 @@ def test_find_completes_root_fields(complete):
     assert complete("find dot1x").matches == ["dot1x_fail_vlan:", "dot1x_multi_host:"]
 
 
-def test_port_template_prefix_does_not_end_word(complete):
-    result = complete("set devices/sw1/interfaces.yml interfaces Ethernet1 ifclass port")
-    assert result.matches == ["port_template_"]
-    assert not result.appends_space
-
-
 def test_port_template_full_option_ends_word(complete):
     result = complete("set devices/sw1/interfaces.yml interfaces Ethernet1 ifclass port_template_a")
     assert result.matches == ["port_template_ap"]
@@ -217,3 +219,9 @@ def test_port_template_full_option_ends_word(complete):
 
 def test_normal_completion_ends_word(complete):
     assert complete("set global/base_system.yml ntp").appends_space
+
+
+def test_description_from_type_alias(complete):
+    # cnaas-nms puts descriptions in `type` aliases, not on the field
+    result = complete("set devices/sw1/interfaces.yml interfaces Ethernet1 untagged_vlan ")
+    assert "untagged_vlan: VLAN ID (int)" in result.output

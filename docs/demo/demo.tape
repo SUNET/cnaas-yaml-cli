@@ -47,9 +47,9 @@ Type "sw1/interfaces.yml " Tab Sleep 1.5s
 Type "Eth" Tab Sleep 1.5s
 Type "2 " Tab Sleep 1.5s
 Type "ifc" Tab Sleep 500ms
-Type "port" Tab Sleep 1.5s
 Tab Sleep 2s
-Type "printer" Sleep 500ms Enter
+Type "port_template_p" Tab Sleep 1.5s
+Enter
 Sleep 1.5s
 
 # 5. review and commit (the yaml check runs first)

@@ -198,8 +198,6 @@ class CnaasYamlCliApp(cmd2.Cmd):
         return cmd2.Completions(
             items=[cmd2.CompletionItem(match) for match in result.matches],
             hint=message,
-            # partial: a common prefix like port_template_, don't end the word with a space
-            allow_finalization=not result.partial,
         )
 
     def do_pull(self, args):
