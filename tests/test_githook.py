@@ -7,11 +7,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
-from conftest import FIXTURES_DIR
-
 import datamodel_loader
 import githook
+import pytest
+from conftest import FIXTURES_DIR
 
 GIT = ["git", "-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false"]
 F = "global/base_system.yml"

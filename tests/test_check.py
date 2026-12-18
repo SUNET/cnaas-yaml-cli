@@ -4,10 +4,9 @@ import os
 import subprocess
 import sys
 
+import check
 import pytest
 from conftest import DATAMODEL, FIXTURES_DIR
-
-import check
 
 
 def case(text, kinds, fixed=None, *, filename="global/base_system.yml", id=None):
@@ -209,7 +208,7 @@ def test_main_outside_git_repo(tmp_path, monkeypatch, capsys):
 def test_main_runs_as_script(git_repo):
     """The git hook and CI run check.py directly with python."""
     result = subprocess.run(
-        [sys.executable, str(check.__file__), "--no-datamodel"], cwd=git_repo, capture_output=True, text=True
+        [sys.executable, str(check.__file__), "--no-datamodel"], cwd=git_repo, capture_output=True, text=True, check=False
     )
     assert result.returncode == 0, result.stdout + result.stderr
 
@@ -365,5 +364,7 @@ def test_console_entry_point(git_repo):
     )
     src = str(FIXTURES_DIR.parent.parent / "src")
     env = {**os.environ, "PYTHONPATH": src}
-    result = subprocess.run([sys.executable, "-c", code], cwd=git_repo, capture_output=True, text=True, env=env)
+    result = subprocess.run(
+        [sys.executable, "-c", code], cwd=git_repo, capture_output=True, text=True, env=env, check=False
+    )
     assert result.returncode == 0, result.stdout + result.stderr

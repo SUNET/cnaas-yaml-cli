@@ -1,9 +1,8 @@
 from pathlib import Path
 
+import datamodel_loader
 import pytest
 from conftest import DATAMODEL, fetch_fixture
-
-import datamodel_loader
 from datamodel_loader import DatamodelError, parse_settings_py
 
 SETTINGS_PY = Path(__file__).parent / "fixtures" / "upstream" / "src" / "cnaas_nms" / "db" / "settings.py"

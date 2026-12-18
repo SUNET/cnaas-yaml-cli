@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # weekly, to notice new dependency releases that break the CLI (like cmd2 4)
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # lowest supported and the version cnaas-nms requires
+        python-version: ["3.12", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install
+        run: pip install -e ".[test]"
+
+      - name: Test
+        run: python -m pytest -q
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Ruff
+        run: |
+          pip install ruff
+          ruff check src tests
+
+  package:
+    # build and install the wheel like a user would (pip install cnaas_yaml_cli),
+    # with the newest dependency versions allowed by pyproject.toml
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Build
+        run: |
+          pip install build
+          python -m build --wheel
+
+      - name: Install in a clean venv
+        run: |
+          python -m venv /tmp/venv
+          /tmp/venv/bin/pip install dist/*.whl
+
+      - name: Start the CLI and run a command
+        working-directory: /tmp
+        run: |
+          CLI_PY=$(/tmp/venv/bin/python -c 'import os, cnaas_yaml_cli; print(os.path.join(os.path.dirname(cnaas_yaml_cli.__file__), "cli.py"))')
+          /tmp/venv/bin/python "$CLI_PY" version quit
+
+      - name: cnaas-yaml-check command
+        run: |
+          mkdir /tmp/repo && cd /tmp/repo && git init -q
+          printf 'domain_name: example.com\n' > base_system.yml
+          git add base_system.yml
+          /tmp/venv/bin/cnaas-yaml-check --no-datamodel

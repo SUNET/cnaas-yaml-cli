@@ -66,6 +66,13 @@ ignore = ["PLR", "ANN401", "ANN204", "E501"]
 [tool.ruff.lint.isort]
 combine-as-imports = true
 
+[tool.ruff.lint.per-file-ignores]
+# older code, not annotated or modernised yet: only real errors (F, E) are enforced
+"src/cnaas_yaml_cli/cli.py" = ["ANN", "UP", "I", "PLC0415", "PLW0603", "PLW1510"]
+"src/cnaas_yaml_cli/settingsrepo.py" = ["ANN", "UP", "I"]
+# tests: no annotations needed, and some tests use typing.Optional/List/... on purpose
+"tests/**" = ["ANN", "PLC0415", "UP006", "UP007", "UP035", "UP045"]
+
 [project.urls]
 Homepage = "https://github.com/SUNET/cnaas-yaml-cli"
 Issues = "https://github.com/SUNET/cnaas-yaml-cli/issues"

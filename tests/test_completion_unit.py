@@ -4,13 +4,12 @@ import copy
 from collections.abc import Mapping, Sequence
 from typing import Annotated, Dict, List, Literal, Optional, Union
 
+import completion
 import pytest
 from cnaas_nms.db.settings_fields import VlanOptionEnum, f_interface, f_ntp_server, f_vrf
+from completion import Completion, Context, Cursor, normalize, primary_key_for, resolve
 from conftest import DATAMODEL
 from pydantic import Field
-
-import completion
-from completion import Completion, Context, Cursor, normalize, primary_key_for, resolve
 
 
 @pytest.mark.parametrize(
@@ -153,9 +152,8 @@ def _walk_completions(root, data, path, depth):
 def test_every_completion_is_accepted_by_set(filename):
     """Completion must only suggest things `set` accepts."""
     import cli
-    from conftest import FIXTURES_DIR
-
     import settings_edit
+    from conftest import FIXTURES_DIR
 
     root = DATAMODEL.model_for_file(filename)
     data = cli.yaml.load((FIXTURES_DIR / "repo" / filename).read_text()) or {}
