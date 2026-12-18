@@ -34,3 +34,4 @@ class f_base_system(BaseModel):
     dot1x_multi_host: bool = False
     port_template_options: Dict[str, f_port_template] = {}
     upgrade_post_waittime: Dict[str, int] = {"default": 600}
+    arista_models_32bit: Optional[List[str]] = None

@@ -30,7 +30,7 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-DATAMODEL_DIR = Path(__file__).parent / "datamodel"
+DATAMODEL_DIR = Path(os.environ.get("CNAAS_YAML_CLI_DATAMODEL_DIR") or Path(__file__).parent / "datamodel")
 PACKAGE = "cnaas_nms.db.settings_fields"
 BASE_URL = "https://raw.githubusercontent.com/SUNET/cnaas-nms/refs/{ref}/src/cnaas_nms/db"
 
@@ -107,11 +107,12 @@ def parse_settings_py(source: str) -> tuple[dict[str, str], list[str]]:
     return file_models, root_bases
 
 
-def download(ref: str, directory: Path = DATAMODEL_DIR, fetch: Callable[[str], str] = fetch_url) -> Path:
+def download(ref: str, directory: Path | None = None, fetch: Callable[[str], str] = fetch_url) -> Path:
     """Download the datamodel for a git ref (ex heads/develop, tags/v1.7.0) into directory.
 
     The old directory is only replaced once everything has been downloaded.
     """
+    directory = directory or DATAMODEL_DIR
     base = BASE_URL.format(ref=ref)
     try:
         init_source = fetch(f"{base}/settings_fields/__init__.py")
@@ -138,8 +139,9 @@ def download(ref: str, directory: Path = DATAMODEL_DIR, fetch: Callable[[str], s
     return directory
 
 
-def load(directory: Path = DATAMODEL_DIR) -> Datamodel | None:
+def load(directory: Path | None = None) -> Datamodel | None:
     """Import a downloaded datamodel, None if nothing has been downloaded."""
+    directory = directory or DATAMODEL_DIR
     settings_py = directory / "settings.py"
     if not settings_py.is_file():
         return None

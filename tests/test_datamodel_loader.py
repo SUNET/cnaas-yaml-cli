@@ -67,3 +67,18 @@ def test_old_single_file_version_is_rejected(tmp_path):
 
     with pytest.raises(DatamodelError):
         datamodel_loader.download("tags/v1.6.0", tmp_path / "dm", fetch=old_fetch)
+
+
+def test_tests_use_temporary_datamodel():
+    import cnaas_nms
+    from conftest import REAL_DATAMODEL_DIR
+
+    assert datamodel_loader.DATAMODEL_DIR != REAL_DATAMODEL_DIR
+    assert Path(cnaas_nms.__file__).is_relative_to(datamodel_loader.DATAMODEL_DIR)
+
+
+def test_defaults_follow_datamodel_dir(tmp_path, monkeypatch):
+    monkeypatch.setattr(datamodel_loader, "DATAMODEL_DIR", tmp_path / "dm")
+    datamodel_loader.download("heads/test", fetch=fetch_fixture)
+    assert (tmp_path / "dm" / "settings.py").is_file()
+    assert datamodel_loader.load() is not None

@@ -28,6 +28,9 @@ dependencies = [
 [project.optional-dependencies]
 test = ["pytest>=8"]
 
+[project.scripts]
+cnaas-yaml-check = "cnaas_yaml_cli.entry:check"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 

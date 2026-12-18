@@ -32,12 +32,23 @@ def fetch_fixture(url: str) -> str:
 
 # Download the fixture datamodel into a temporary dir before cli.py loads it,
 # so a real downloaded datamodel in src/ never affects the tests.
+REAL_DATAMODEL_DIR = datamodel_loader.DATAMODEL_DIR
+
+
+def _snapshot(directory: Path) -> dict[str, float]:
+    if not directory.exists():
+        return {}
+    return {str(p): p.stat().st_mtime for p in directory.rglob("*") if "__pycache__" not in p.parts}
+
+
+_real_before = _snapshot(REAL_DATAMODEL_DIR)
 datamodel_loader.DATAMODEL_DIR = Path(tempfile.mkdtemp(prefix="cnaas-datamodel-")) / "datamodel"
 datamodel_loader.download("heads/test", fetch=fetch_fixture)
 
 import cli  # noqa: E402
 
 assert cli.DATAMODEL is not None
+assert _snapshot(REAL_DATAMODEL_DIR) == _real_before, f"tests modified the real datamodel in {REAL_DATAMODEL_DIR}"
 DATAMODEL = cli.DATAMODEL
 
 
@@ -64,6 +75,8 @@ def settings_repo(tmp_path_factory) -> Path:
     subprocess.run([*git, "init", "-q"], cwd=repo, check=True)
     subprocess.run([*git, "add", "-A"], cwd=repo, check=True)
     subprocess.run([*git, "commit", "-q", "-m", "fixtures"], cwd=repo, check=True)
+    # don't offer the pre-commit hook when the app starts here
+    subprocess.run([*git, "config", "--local", "cnaas-yaml-cli.hook", "declined"], cwd=repo, check=True)
     return repo
 
 

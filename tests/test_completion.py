@@ -15,6 +15,7 @@ real one (see conftest.py).
 import pytest
 
 BASE_SYSTEM_FIELDS = [
+    "arista_models_32bit",
     "cli_prepend_str",
     "dhcp_relays",
     "domain_name",

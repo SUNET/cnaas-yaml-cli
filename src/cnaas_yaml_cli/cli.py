@@ -5,10 +5,10 @@ import glob
 import os
 import pathlib
 import re
+import subprocess
 import urllib.request
 import importlib
 import importlib.metadata
-from io import StringIO
 from typing import Any, Optional
 
 import cmd2
@@ -27,13 +27,10 @@ from rich.markup import escape
 import completion
 import settings_edit
 import datamodel_loader
+import check
+import githook
 from settingsrepo import Settingsrepo
-
-yaml = ruamel.yaml.YAML()
-yaml.indent(sequence=4, offset=2)
-yaml.default_flow_style = False
-yaml.preserve_quotes = True
-yaml.width = 1000
+from yamlio import dump_str, write_file, yaml
 
 console = Console()
 
@@ -209,6 +206,31 @@ class CnaasYamlCliApp(cmd2.Cmd):
             if not quiet:
                 console.log("Not a git repository")
             self.valid_repo = False
+            return
+        self.ensure_hook()
+
+    def ensure_hook(self) -> None:
+        """Offer/update the pre-commit hook; never stops the CLI from starting."""
+        def ask(question: str) -> bool:
+            return input(question).strip().lower() in ("", "y", "yes")
+
+        try:
+            message = githook.ensure_hook(pathlib.Path(self.repo.repo.working_tree_dir), ask)
+        except (githook.HookError, OSError, subprocess.SubprocessError) as e:
+            console.log(f"Could not install git pre-commit hook: {e}")
+            return
+        if message:
+            console.log(message)
+
+    def do_install_hook(self, statement: cmd2.Statement) -> None:
+        """Install the git pre-commit hook that checks yaml files, also if it was declined before"""
+        if not self.valid_repo:
+            console.log("Not a valid git repository")
+            return
+        try:
+            console.log(githook.install_hook(pathlib.Path(self.repo.repo.working_tree_dir)))
+        except (githook.HookError, OSError, subprocess.SubprocessError) as e:
+            console.log(f"Could not install git pre-commit hook: {e}")
 
 
     def do_cd(self, args):
@@ -239,29 +261,80 @@ class CnaasYamlCliApp(cmd2.Cmd):
         os.mknod(os.path.join(newpath, "routing.yml"))
         os.mknod(os.path.join(newpath, "base_system.yml"))
         empty_int = {'interfaces': []}
-        with open(os.path.join(newpath, "interfaces.yml"), "w") as f:
-            yaml.dump(empty_int, f)
+        write_file(os.path.join(newpath, "interfaces.yml"), empty_int)
         self.repo.repo.index.add([os.path.join(newpath, "interfaces.yml")])
         self.repo.repo.index.add([os.path.join(newpath, "routing.yml")])
         self.repo.repo.index.add([os.path.join(newpath, "base_system.yml")])
 
-    def do_commit(self, statement: cmd2.Statement):
-        """Perform git commit -am, ask for commit message"""
+    def check_before_commit(self) -> bool | None:
+        """Check yaml files that `commit -a` would commit, offer to fix formatting.
+
+        Returns True if OK, False to abort, None to commit anyway past the hook."""
+        repo_root = pathlib.Path(self.repo.repo.working_tree_dir)
+        try:
+            files = check.changed_files(repo_root)
+            result = check.check_files(repo_root, files, DATAMODEL, new_only=True)
+        except (OSError, subprocess.SubprocessError) as e:
+            console.log(f"Could not check yaml files, skipping check: {e}")
+            return True
+        if not result.problems:
+            return True
+
+        for problem in result.problems:
+            console.print(str(problem), markup=False, highlight=False)
+        if any(p.kind == "format" for p in result.problems):
+            fix = input("Fix formatting automatically? [Y/n] ").strip().lower()
+            if fix in ("", "y", "yes"):
+                result = check.check_files(repo_root, files, DATAMODEL, new_only=True, fix=True)
+                for file in result.fixed:
+                    console.log(f"Fixed formatting: {file}")
+                if not result.problems:
+                    return True
+                for problem in result.problems:
+                    console.print(str(problem), markup=False, highlight=False)
+
+        console.log(f"{len(result.problems)} problem(s) in yaml files, see above")
+        if input("Commit anyway? [y/N] ").strip().lower() in ("y", "yes"):
+            return None
+        return False
+
+    def do_commit(self, statement: cmd2.Statement) -> None:
+        """Perform git commit -am, ask for commit message. Yaml files are checked first."""
+        self.commit(statement)
+
+    def commit(self, statement: cmd2.Statement) -> bool:
+        """Returns True if a commit was made. (do_* commands must not return True, cmd2 would exit.)"""
         if not self.valid_repo:
             console.log("Not a valid git repository")
-            return
+            return False
         if not self.repo.repo.is_dirty():
             console.log("Working tree is clean, nothing to commit")
-            return
+            return False
+        checked = self.check_before_commit()
+        if checked is False:
+            console.log("Commit aborted")
+            return False
         self.do_diff(statement)
         message = input("Enter commit message: ")
-        with console.status("Committing changes"):
-            ret = self.repo.repo.git.commit("-a", "-m", message)
-            print(ret)
+        if not message.strip():
+            console.log("Empty commit message, commit aborted")
+            return False
+        # the pre-commit hook runs the same check; skip it if the user chose to commit anyway
+        extra_args = ["--no-verify"] if checked is None else []
+        try:
+            with console.status("Committing changes"):
+                ret = self.repo.repo.git.commit("-a", "-m", message, *extra_args)
+        except GitCommandError as e:
+            console.log("Commit failed:")
+            console.print(f"{e.stdout}\n{e.stderr}".strip(), markup=False, highlight=False)
+            return False
+        print(ret)
+        return True
 
     def do_commit_and_push(self, statement: cmd2.Statement):
         """Perform git commit and then git push"""
-        self.do_commit(statement)
+        if not self.commit(statement):
+            return
         with console.status("Pushing changes"):
             self.repo.repo.git.push()
 
@@ -347,9 +420,7 @@ class CnaasYamlCliApp(cmd2.Cmd):
             except settings_edit.SettingsError as e:
                 console.log(f"{e} ({' -> '.join(statement.argv[2:])})")
                 continue
-            string_stream = StringIO()
-            yaml.dump(value, string_stream)
-            self._print_paged(string_stream.getvalue())
+            self._print_paged(dump_str(value))
 
     def do_unset(self, statement: cmd2.Statement) -> None:
         """Usage: unset [filepath] [yaml_key1] [yaml_key2] ...
@@ -361,15 +432,15 @@ class CnaasYamlCliApp(cmd2.Cmd):
             return
         for filename, short_filename in self._settings_files(statement.argv[1]):
             with open(filename) as f:
-                yaml_item = yaml.load(f.read())
+                text = f.read()
+            yaml_item = yaml.load(text)
             try:
                 change = settings_edit.unset_value(yaml_item, statement.argv[2:])
             except settings_edit.SettingsError as e:
                 console.log(f"{short_filename}: {e}")
                 continue
             console.log(f"{short_filename}: {' -> '.join(change.path)} was removed (was: {change.old})")
-            with open(filename, "wb") as f:
-                yaml.dump(yaml_item, f)
+            write_file(filename, yaml_item, text)
 
     def complete_unset(self, text, line, begidx, endidx):
         return self.settings_complete(text, line, begidx, endidx)
@@ -412,7 +483,8 @@ class CnaasYamlCliApp(cmd2.Cmd):
                 console.log("No datamodel loaded, run get-datamodel first")
                 return
             with open(filename) as f:
-                yaml_item = yaml.load(f.read())
+                text = f.read()
+            yaml_item = yaml.load(text)
             if yaml_item is None:
                 yaml_item = ruamel.yaml.comments.CommentedMap()
             if not isinstance(yaml_item, dict):
@@ -443,8 +515,7 @@ class CnaasYamlCliApp(cmd2.Cmd):
                 f"{short_filename}: {' -> '.join(change.path)} was updated: "
                 f"{change.old} -> [bold red]{change.new}[/bold red]"
             )
-            with open(filename, "wb") as f:
-                yaml.dump(yaml_item, f)
+            write_file(filename, yaml_item, text)
 
     def do_multilineset(self, statement: cmd2.Statement) -> None:
         """Usage: multilineset [filepath] [yaml_key1] [yaml_key2] ... "value line 1\nvalue line 2";
@@ -525,5 +596,7 @@ if __name__ == '__main__':
     del CnaasYamlCliApp.do_commit_and_push
     setattr(CnaasYamlCliApp, "do_get-datamodel", CnaasYamlCliApp.do_get_datamodel)
     del CnaasYamlCliApp.do_get_datamodel
+    setattr(CnaasYamlCliApp, "do_install-hook", CnaasYamlCliApp.do_install_hook)
+    del CnaasYamlCliApp.do_install_hook
     c = CnaasYamlCliApp()
     sys.exit(c.cmdloop())

@@ -16,6 +16,7 @@ inputs are the answers to input() prompts, in order.
 import copy
 import json
 
+import check
 import cli
 import pytest
 from conftest import FIXTURES_DIR
@@ -198,6 +199,18 @@ def test_set_unset(run, work_repo, line, changes, inputs):
     before = plain(cli.yaml.load((work_repo / filename).read_text()))
     result = run(line, inputs)
     assert plain(result.read(filename)) == plain(apply(before, changes))
+    # whatever the CLI writes must pass the formatting check
+    assert not [p for p in check.check_text(filename, result.text(filename), None) if p.kind == "format"]
+
+
+def test_set_keeps_inline_lists(run, work_repo):
+    path = work_repo / "global/base_system.yml"
+    path.write_text("---\nupgrade_post_waittime: {default: 300}\nntp_servers: [{host: a}]\n")
+    result = run("set global/base_system.yml domain_name x")
+    # inline kept, except single-key dicts in an inline list which ruamel can't write back
+    assert result.text("global/base_system.yml") == (
+        "---\nupgrade_post_waittime: {default: 300}\nntp_servers:\n  - host: a\ndomain_name: x\n"
+    )
 
 
 def test_set_keeps_comments_and_formatting(run):
