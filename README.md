@@ -3,9 +3,8 @@
 A CLI for editing the yaml files in a CNaaS settings repository, with tab
 completion and validation against the cnaas-nms datamodel.
 
-<!-- Upload docs/demo/demo.webm by dragging it into this file in the GitHub editor
-     and replace the line below with the user-attachments URL it produces. -->
-https://github.com/user-attachments/assets/REPLACE-ME
+[demo.webm](https://github.com/user-attachments/assets/3a841b8a-2d74-4467-9634-ea7fe997457d)
+
 
 - Tab completion of files, fields, list items and allowed values, with the
   documentation and type of each field
