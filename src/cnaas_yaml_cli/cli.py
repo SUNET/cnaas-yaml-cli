@@ -16,6 +16,7 @@ from typing import Any, Optional, Union, List
 import cmd2
 import ruamel.yaml
 from cmd2 import CompletionItem, CompletionError
+from cmd2.rich_utils import rich_text_to_string
 from git.exc import InvalidGitRepositoryError, GitCommandError
 from pydantic.fields import FieldInfo
 from pydantic import ValidationError, BaseModel
@@ -561,14 +562,20 @@ class CnaasYamlCliApp(cmd2.Cmd):
                                 # TODO: show current vlan ids in use
                                 if tokens[-1] == '' and len(current_field) > 0:
                                     current_values = [repr(cur_match) for cur_match in current_field]
-                                    if type(current_field[0]) in [str, int]:
-                                        raise CompletionError(f"Current values: {', '.join(current_values)}", apply_style=False)
+                                    current_values_string = "Current [red]values[/red]:\n"
+                                    for index, val in enumerate(current_values):
+                                        current_values_string += f"{index}: {val}\n"
+                                    if type(current_field[0]) in [bool]:
+                                        styled_text = Text(current_values_string, style="green")
+                                        raise CompletionError(styled_text, apply_style=False)
                                     else:
                                         msg = 'Current values:\n'
                                         for index, val in enumerate(current_values):
-                                            msg += f"{index}: {val}\n"
-                                        msg += f"{len(current_values)}: new-list, create new list-entry"
-                                        raise CompletionError(msg, apply_style=False)
+                                            msg += f"{index}: [bold]{val}[/bold]\n"
+                                        msg += f"{len(current_values)}: [bold]new-list[/bold] (create new list-entry)"
+                                        # apply rich.Text bbstyle markup to msg
+                                        styled_msg = rich_text_to_string(Text.from_markup(msg))
+                                        raise CompletionError(styled_msg, apply_style=False)
 
                                 list_items = [cur_match for cur_match in list(map(str, range(len(current_field)+1))) if
                                               cur_match.startswith(tokens[index])]
