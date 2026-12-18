@@ -13,3 +13,10 @@ extroute_bgp:
       neighbor_v4:
         - peer_ipv4: 10.1.0.1
           peer_as: 64513
+vrfs:
+  - name: CORP
+    vrf_id: 1
+    groups:
+      - ALL
+  - name: STUDENT
+    vrf_id: 2

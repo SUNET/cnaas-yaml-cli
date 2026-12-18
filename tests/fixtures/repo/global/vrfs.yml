@@ -1,7 +1,0 @@
-vrfs:
-  - name: CORP
-    vrf_id: 1
-    groups:
-      - ALL
-  - name: STUDENT
-    vrf_id: 2

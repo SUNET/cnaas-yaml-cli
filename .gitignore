@@ -1,4 +1,12 @@
 settings_fields.py
+src/cnaas_yaml_cli/datamodel/
+src/cnaas_yaml_cli/.datamodel-*/
+src/cnaas_yaml_cli/reporef.rst
+
+# Local editor/debug files
+.idea/
+debug.txt
+*.swp
 
 # Byte-compiled / optimized / DLL files
 __pycache__/

@@ -13,10 +13,13 @@ classifiers = [
     "Programming Language :: Python :: 3",
 ]
 
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = [
-    "cmd2>=2.6.1",
+    "aerleon",
+    "cmd2>=3.0.0",
     "GitPython>=3.1.44",
+    "jmespath",
+    "netutils",
     "pydantic>=2.11.3",
     "rich>=14.0.0",
     "ruamel.yaml>=0.18.14",
@@ -34,7 +37,8 @@ build-backend = "hatchling.build"
 
 [tool.ruff]
 line-length = 120
-target-version = "py311"
+target-version = "py312"
+extend-exclude = ["tests/fixtures/upstream"]
 
 [tool.ruff.lint]
 select = [

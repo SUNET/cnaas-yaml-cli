@@ -1,3 +1,4 @@
+# NTP servers
 ntp_servers:
   - host: 10.0.0.1
   - host: ntp.example.com
