@@ -1,73 +1,159 @@
 #!/bin/bash
-# Install (if needed) and start cnaas-yaml-cli in a venv in $CYCPATH.
+# Install cnaas-yaml-cli for the current user:
 #
-#   install.sh            start, installing first if needed
-#   install.sh --upgrade  upgrade cnaas-yaml-cli to the latest version, then start
+#   curl -fsSL https://raw.githubusercontent.com/SUNET/cnaas-yaml-cli/main/install.sh | bash
+#
+# Creates a venv in ~/.cnaas_yaml_cli, installs cnaas_yaml_cli from PyPI into it
+# and links the commands cnaas-yaml-cli and cnaas-yaml-check into ~/.local/bin.
+# Run it again to upgrade, or to repair the venv after a python upgrade.
+#
+# Options (with curl: ... | bash -s -- OPTIONS):
+#   --from SPEC    install SPEC instead of cnaas_yaml_cli from PyPI, ex: a local
+#                  checkout or git+https://github.com/SUNET/cnaas-yaml-cli@main
+#   --uninstall    remove the venv, the links and the PATH line added to the shell rc file
+#
+# Environment: PYTHON (default python3), CNAAS_YAML_CLI_HOME (default ~/.cnaas_yaml_cli),
+# CNAAS_YAML_CLI_BIN (default ~/.local/bin)
 
-CYCPATH="$HOME/.cnaas_yaml_cli"
-VENV_PYTHON="$CYCPATH/bin/python3"
+# Everything is in functions called on the last line, so a partly downloaded
+# script does nothing.
+
+set -u
+
 RECOMMENDED_PYTHON="3.14"
+COMMANDS="cnaas-yaml-cli cnaas-yaml-check"
+RC_MARKER="# added by cnaas-yaml-cli install.sh"
 
-UPGRADE=0
-if [ "$1" = "--upgrade" ]; then
-  UPGRADE=1
-fi
-
-# Warn (but continue) if python is older than RECOMMENDED_PYTHON, the version
-# required by the cnaas-nms datamodel that get-datamodel downloads.
-check_python_version() {
-  local python="$1"
-  local version
-  if ! version=$("$python" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null); then
-    echo "Warning: could not determine version of $python"
-    return
-  fi
-  if ! "$python" -c "import sys; sys.exit(sys.version_info[:2] < tuple(map(int, '$RECOMMENDED_PYTHON'.split('.'))))"; then
-    echo "Warning: $python is Python $version, Python $RECOMMENDED_PYTHON or newer is recommended."
-    echo "         The cnaas-nms datamodel may fail to load on older versions. Continuing anyway."
-  fi
+die() {
+  echo "Error: $*" >&2
+  exit 1
 }
 
 python_version() {
   "$1" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null
 }
 
-# The venv is usable if its python runs, is the same version as python3 (the
-# packages are installed per python version, a system python upgrade leaves
-# them behind) and can import the CLI.
+# Warn (but continue) if python is older than the version cnaas-nms uses
+check_python_version() {
+  if ! "$PYTHON" -c 'import sys; sys.exit(sys.version_info < (3, 12))' 2>/dev/null; then
+    die "$PYTHON is Python $(python_version "$PYTHON"), Python 3.12 or newer is required"
+  fi
+  if ! "$PYTHON" -c "import sys; sys.exit(sys.version_info[:2] < tuple(map(int, '$RECOMMENDED_PYTHON'.split('.'))))"; then
+    echo "Warning: $PYTHON is Python $(python_version "$PYTHON"), Python $RECOMMENDED_PYTHON or newer is recommended."
+    echo "         The cnaas-nms datamodel may fail to load on older versions. Continuing anyway."
+  fi
+}
+
+# The venv can be reused if its python runs and is the same version as $PYTHON
+# (packages are installed per python version, a python upgrade leaves them behind)
 venv_ok() {
-  [ -x "$VENV_PYTHON" ] || return 1
-  [ "$(python_version "$VENV_PYTHON")" = "$(python_version python3)" ] || return 1
-  "$VENV_PYTHON" -c 'import cnaas_yaml_cli, cmd2' 2>/dev/null
+  [ -x "$VENV/bin/python3" ] || return 1
+  [ "$(python_version "$VENV/bin/python3")" = "$(python_version "$PYTHON")" ]
 }
 
-install_venv() {
-  check_python_version python3
-  # --clear: start from scratch, old site-packages for another python version are useless
-  python3 -m venv --clear "$CYCPATH" || exit 1
-  "$CYCPATH/bin/pip3" -q install cnaas_yaml_cli || exit 1
+shell_rc() {
+  case "$(basename "${SHELL:-bash}")" in
+    zsh) echo "${ZDOTDIR:-$HOME}/.zshrc" ;;
+    *) echo "$HOME/.bashrc" ;;
+  esac
 }
 
-if [ -d "$CYCPATH" ]; then
-  if ! venv_ok; then
-    echo "The venv in $CYCPATH is broken or was made for another python version"
-    echo "(venv: $(python_version "$VENV_PYTHON" || echo unknown), python3: $(python_version python3)), reinstalling..."
-    install_venv
-  elif [ "$UPGRADE" = 1 ]; then
-    check_python_version "$VENV_PYTHON"
-    "$CYCPATH/bin/pip3" -q install --upgrade cnaas_yaml_cli || exit 1
+on_path() {
+  case ":$PATH:" in
+    *":$1:"*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+install() {
+  [ "$(id -u)" != 0 ] || die "don't run this as root, it installs for the current user"
+  command -v "$PYTHON" >/dev/null || die "$PYTHON not found, install Python 3.12 or newer"
+  command -v git >/dev/null || echo "Warning: git not found, the CLI needs git to work with settings repositories"
+  check_python_version
+
+  if [ -d "$VENV" ] && ! venv_ok; then
+    echo "Recreating $VENV (made for another python version)"
+    "$PYTHON" -m venv --clear "$VENV" || die "could not create venv in $VENV"
+  elif [ ! -d "$VENV" ]; then
+    echo "Creating venv in $VENV"
+    "$PYTHON" -m venv "$VENV" || die "could not create venv in $VENV"
   fi
-else
-  read -p "venv $CYCPATH does not exist, create? [y/N] " -n 1 -r
+
+  echo "Installing $SPEC"
+  "$VENV/bin/python3" -m pip install -q --disable-pip-version-check --upgrade "$SPEC" || die "pip install failed"
+
+  mkdir -p "$BIN"
+  for cmd in $COMMANDS; do
+    [ -x "$VENV/bin/$cmd" ] || die "$cmd missing in $VENV/bin, is $SPEC a recent enough version?"
+    ln -sf "$VENV/bin/$cmd" "$BIN/$cmd"
+  done
+  echo "Linked $COMMANDS into $BIN"
+
+  if ! on_path "$BIN"; then
+    local rc
+    rc=$(shell_rc)
+    if ! grep -qF "$RC_MARKER" "$rc" 2>/dev/null; then
+      printf '\nexport PATH="%s:$PATH"  %s\n' "$BIN" "$RC_MARKER" >>"$rc"
+      echo "Added $BIN to PATH in $rc"
+    fi
+    echo "Open a new terminal (or run: export PATH=\"$BIN:\$PATH\") before using the commands."
+  fi
+
+  local version
+  version=$("$VENV/bin/python3" -c 'import importlib.metadata as m; print(m.version("cnaas_yaml_cli"))')
   echo
-  if [[ $REPLY =~ ^[Yy]$ ]]; then
-    install_venv
-  else
-    exit 0
-  fi
-fi
+  echo "cnaas-yaml-cli $version installed. Run cnaas-yaml-cli in your settings repository."
+}
 
-# Find cli.py through python instead of a lib/python*/ glob, which can match
-# leftovers from an older python version
-CLI_PY=$("$VENV_PYTHON" -c 'import os, cnaas_yaml_cli; print(os.path.join(os.path.dirname(cnaas_yaml_cli.__file__), "cli.py"))') || exit 1
-exec "$VENV_PYTHON" "$CLI_PY"
+uninstall() {
+  for cmd in $COMMANDS; do
+    # only remove links that point into our venv
+    if [ -L "$BIN/$cmd" ] && [ "$(readlink "$BIN/$cmd")" = "$VENV/bin/$cmd" ]; then
+      rm "$BIN/$cmd"
+    fi
+  done
+  for rc in "$HOME/.bashrc" "${ZDOTDIR:-$HOME}/.zshrc"; do
+    if grep -qF "$RC_MARKER" "$rc" 2>/dev/null; then
+      grep -vF "$RC_MARKER" "$rc" >"$rc.tmp" && cat "$rc.tmp" >"$rc" && rm "$rc.tmp"
+      echo "Removed PATH line from $rc"
+    fi
+  done
+  rm -rf "$VENV"
+  echo "cnaas-yaml-cli uninstalled"
+}
+
+main() {
+  PYTHON="${PYTHON:-python3}"
+  VENV="${CNAAS_YAML_CLI_HOME:-$HOME/.cnaas_yaml_cli}"
+  BIN="${CNAAS_YAML_CLI_BIN:-$HOME/.local/bin}"
+  SPEC="cnaas_yaml_cli"
+  local action=install
+
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --from)
+        [ $# -ge 2 ] || die "--from needs an argument"
+        SPEC="$2"
+        shift 2
+        ;;
+      --uninstall)
+        action=uninstall
+        shift
+        ;;
+      -h | --help)
+        sed -n '2,/^$/p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'
+        exit 0
+        ;;
+      *) die "unknown option $1 (try --help)" ;;
+    esac
+  done
+
+  # a local directory: pip needs an absolute path or ./, and the venv is created elsewhere
+  if [ -d "$SPEC" ]; then
+    SPEC=$(cd "$SPEC" && pwd)
+  fi
+
+  "$action"
+}
+
+main "$@"

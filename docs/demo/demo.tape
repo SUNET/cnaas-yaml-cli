@@ -3,7 +3,7 @@
 #   docs/demo/setup.sh
 #   vhs docs/demo/demo.tape
 #
-# Set CYC to the command that starts the CLI, ex: ~/git/cnaas-yaml-cli/install.sh
+# Starts cnaas-yaml-cli (see install.sh), set CYC to use another command
 
 Output docs/demo/demo.webm
 
@@ -17,7 +17,7 @@ Set Theme "Builtin Dark"
 
 # start the CLI in the demo repo, off camera
 Hide
-Type "export PS1='$ ' && cd /tmp/cnaas-demo/settings && clear && ${CYC:-~/git/cnaas-yaml-cli/install.sh}" Enter
+Type "export PS1='$ ' && cd /tmp/cnaas-demo/settings && clear && ${CYC:-cnaas-yaml-cli}" Enter
 Sleep 3s
 Show
 

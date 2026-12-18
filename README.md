@@ -18,11 +18,21 @@ https://github.com/user-attachments/assets/REPLACE-ME
 Requires the cnaas-nms datamodel from v1.9.0 or later, the CLI downloads it
 with `get-datamodel`.
 
-### Install and run
+### Install
 
-Download [install.sh](install.sh) and run it in your settings repository. The
-first time it creates a venv in `~/.cnaas_yaml_cli` and installs the CLI from
-PyPI. Use `install.sh --upgrade` to upgrade.
+```sh
+curl -fsSL https://raw.githubusercontent.com/SUNET/cnaas-yaml-cli/main/install.sh | bash
+```
+
+Then run `cnaas-yaml-cli` in your settings repository. Run the same line again
+to upgrade.
+
+The installer creates a venv in `~/.cnaas_yaml_cli` and links the commands
+`cnaas-yaml-cli` and `cnaas-yaml-check` into `~/.local/bin`. Only if that
+directory is not on your `PATH`, it adds it in `~/.bashrc` or `~/.zshrc`. Read
+[install.sh](install.sh) first if you prefer, or run it with `--uninstall` to
+remove everything again. `pipx install cnaas_yaml_cli` or
+`uv tool install cnaas_yaml_cli` work as well.
 
 Python 3.12 or newer is required, 3.14 is recommended (the version cnaas-nms
 uses).

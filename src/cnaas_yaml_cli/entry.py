@@ -19,3 +19,10 @@ def check() -> None:
     import check as check_module  # noqa: PLC0415 - needs the sys.path change above
 
     sys.exit(check_module.main())
+
+
+def cli() -> None:
+    _add_package_dir()
+    import cli as cli_module  # noqa: PLC0415 - needs the sys.path change above
+
+    sys.exit(cli_module.main())

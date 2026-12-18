@@ -45,7 +45,7 @@ jobs:
           ruff check src tests
 
   package:
-    # build and install the wheel like a user would (pip install cnaas_yaml_cli),
+    # build the wheel and install it like a user would (install.sh),
     # with the newest dependency versions allowed by pyproject.toml
     runs-on: ubuntu-latest
     steps:
@@ -60,20 +60,23 @@ jobs:
           pip install build
           python -m build --wheel
 
-      - name: Install in a clean venv
-        run: |
-          python -m venv /tmp/venv
-          /tmp/venv/bin/pip install dist/*.whl
+      - name: Install with install.sh
+        # like the README: piped into bash, with the built wheel instead of PyPI
+        run: cat install.sh | bash -s -- --from "$(ls dist/*.whl)"
 
       - name: Start the CLI and run a command
         working-directory: /tmp
-        run: |
-          CLI_PY=$(/tmp/venv/bin/python -c 'import os, cnaas_yaml_cli; print(os.path.join(os.path.dirname(cnaas_yaml_cli.__file__), "cli.py"))')
-          /tmp/venv/bin/python "$CLI_PY" version quit
+        run: cnaas-yaml-cli version quit
 
       - name: cnaas-yaml-check command
         run: |
           mkdir /tmp/repo && cd /tmp/repo && git init -q
           printf 'domain_name: example.com\n' > base_system.yml
           git add base_system.yml
-          /tmp/venv/bin/cnaas-yaml-check --no-datamodel
+          cnaas-yaml-check --no-datamodel
+
+      - name: Re-run and uninstall
+        run: |
+          bash install.sh --from "$(ls dist/*.whl)"
+          bash install.sh --uninstall
+          ! command -v cnaas-yaml-cli

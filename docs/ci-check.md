@@ -131,5 +131,4 @@ cnaas-yaml-check                        # every problem in the repository
 cnaas-yaml-check --fix                  # fix all formatting problems
 ```
 
-Installed with `install.sh`, the command is
-`~/.cnaas_yaml_cli/bin/cnaas-yaml-check`.
+`cnaas-yaml-check` is installed together with `cnaas-yaml-cli`, see the README.

@@ -595,14 +595,17 @@ class CnaasYamlCliApp(cmd2.Cmd):
 
 
 
+def main() -> int:
+    # commands with a dash can't be method names, rename them before the app starts
+    for name in ("commit-and-push", "get-datamodel", "install-hook"):
+        method = "do_" + name.replace("-", "_")
+        if hasattr(CnaasYamlCliApp, method):
+            setattr(CnaasYamlCliApp, "do_" + name, getattr(CnaasYamlCliApp, method))
+            delattr(CnaasYamlCliApp, method)
+    return CnaasYamlCliApp().cmdloop()
+
+
 if __name__ == '__main__':
     import sys
 
-    setattr(CnaasYamlCliApp, "do_commit-and-push", CnaasYamlCliApp.do_commit_and_push)
-    del CnaasYamlCliApp.do_commit_and_push
-    setattr(CnaasYamlCliApp, "do_get-datamodel", CnaasYamlCliApp.do_get_datamodel)
-    del CnaasYamlCliApp.do_get_datamodel
-    setattr(CnaasYamlCliApp, "do_install-hook", CnaasYamlCliApp.do_install_hook)
-    del CnaasYamlCliApp.do_install_hook
-    c = CnaasYamlCliApp()
-    sys.exit(c.cmdloop())
+    sys.exit(main())

@@ -22,4 +22,4 @@ git config commit.gpgsign false
 git config cnaas-yaml-cli.hook declined
 
 echo "Demo repo ready in $DEMO/settings"
-echo "Start the CLI there once before recording, so the datamodel is already downloaded."
+echo "Run cnaas-yaml-cli there once before recording, so the datamodel is already downloaded."
