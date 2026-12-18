@@ -14,7 +14,6 @@ from typing import Any, Optional
 import cmd2
 import ruamel.yaml
 from cmd2 import CompletionError
-from cmd2.rich_utils import rich_text_to_string
 from git.exc import InvalidGitRepositoryError, GitCommandError
 from pydantic import ValidationError, BaseModel
 from rich.console import Console
@@ -160,17 +159,17 @@ class CnaasYamlCliApp(cmd2.Cmd):
             begidx: int,
             endidx: int,
             suggest_set: bool = False
-    ):
+    ) -> cmd2.Completions:
         """Complete yaml files: first argument is a file path, the rest a path into the yaml"""
         tokens, _ = self.tokens_for_completion(line, begidx, endidx)
         if not tokens:  # pragma: no cover
-            return []
+            return cmd2.Completions()
         if len(tokens) == 2:
             return self.path_complete(text, line, begidx, endidx)
 
         filenames = glob.glob(os.path.join(os.getcwd(), tokens[1]))
         if not filenames or not os.path.isfile(filenames[0]):
-            return []
+            return cmd2.Completions()
         try:
             with open(filenames[0]) as f:
                 data = yaml.load(f.read())
@@ -181,20 +180,27 @@ class CnaasYamlCliApp(cmd2.Cmd):
         if suggest_set:
             root_model = model_for_file(filenames[0])
             if root_model is None:
-                return []
+                return cmd2.Completions()
             ctx = completion.Context(docs=self.get_reporef_snippet, port_template_options=self.get_port_template_options)
             result = completion.complete_settings(root_model, data, path, prefix, ctx)
         else:
             result = completion.complete_data(data, path, prefix)
 
-        if result.message:
-            print(result.message)
-            cmd2.cmd2.rl_force_redisplay()
-        if result.partial:
-            self.allow_appended_space = False
+        # docs are plain text, result.error is rich markup
+        message = escape(result.message.strip()) if result.message else ""
         if result.error:
-            raise CompletionError(rich_text_to_string(Text.from_markup(result.error)), apply_style=False)
-        return result.matches
+            raise CompletionError("\n\n".join(filter(None, [message, result.error])), apply_style=False)
+        if not result.matches:
+            # cmd2 drops the hint of empty results, an error is how it shows text without suggestions
+            if message:
+                raise CompletionError(message, apply_style=False)
+            return cmd2.Completions()
+        return cmd2.Completions(
+            items=[cmd2.CompletionItem(match) for match in result.matches],
+            hint=message,
+            # partial: a common prefix like port_template_, don't end the word with a space
+            allow_finalization=not result.partial,
+        )
 
     def do_pull(self, args):
         """Perform git pull on setting repository"""
@@ -340,11 +346,11 @@ class CnaasYamlCliApp(cmd2.Cmd):
         with console.status("Pushing changes"):
             self.repo.repo.git.push()
 
-    def complete_find(self, text, line, begidx, endidx):
+    def complete_find(self, text, line, begidx, endidx) -> cmd2.Completions:
         tokens, _ = self.tokens_for_completion(line, begidx, endidx)
 
         fields = {name for model in all_root_models() for name in model.model_fields}
-        return [f"{cur_match}:" for cur_match in sorted(fields) if cur_match.startswith(tokens[1])]
+        return cmd2.Completions.from_values(f"{field}:" for field in fields if field.startswith(tokens[1]))
 
     def do_find(self, statement: cmd2.Statement):
         """Perform a git grep on the repository"""

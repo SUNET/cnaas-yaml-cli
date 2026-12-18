@@ -61,11 +61,6 @@ class CompletionResult:
     raw: list = field(default_factory=list)
 
 
-def _match_value(match) -> str:
-    # CompletionItem is a str subclass in some cmd2 versions, an object with .value in others
-    return str(getattr(match, "value", match))
-
-
 @pytest.fixture(scope="session")
 def settings_repo(tmp_path_factory) -> Path:
     """A throwaway git repo populated from tests/fixtures/repo."""
@@ -101,7 +96,6 @@ def complete(app, settings_repo, monkeypatch):
     (if completion raised one) and anything printed to stdout.
     """
     monkeypatch.chdir(settings_repo)
-    monkeypatch.setattr(cli.cmd2.cmd2, "rl_force_redisplay", lambda: None)
     # get_reporef_snippet() reads reporef.rst next to cli.__file__
     monkeypatch.setattr(cli, "__file__", str(FIXTURES_DIR / "cli.py"))
 
@@ -111,18 +105,20 @@ def complete(app, settings_repo, monkeypatch):
         endidx = len(line)
         begidx = endidx - len(text)
         completer = getattr(app, f"complete_{command}")
-        app.allow_appended_space = True  # cmd2 resets this before each completion
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             try:
-                raw = completer(text, line, begidx, endidx) or []
+                completions = completer(text, line, begidx, endidx)
             except CompletionError as e:
-                return CompletionResult(matches=[], error=str(e), output=out.getvalue())
+                # with no suggestions, cmd2 4 can only show the docs as part of an error
+                return CompletionResult(matches=[], error=str(e), output=out.getvalue() + str(e))
+        # the hint is shown above the prompt, like text printed during completion
+        output = out.getvalue() + (completions.hint + "\n" if completions.hint else "")
         return CompletionResult(
-            matches=sorted(_match_value(m) for m in raw),
-            output=out.getvalue(),
-            raw=list(raw),
-            appends_space=app.allow_appended_space,
+            matches=sorted(item.text for item in completions),
+            output=output,
+            raw=list(completions),
+            appends_space=completions.allow_finalization,
         )
 
     return _complete
