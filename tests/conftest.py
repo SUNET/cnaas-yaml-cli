@@ -80,9 +80,9 @@ def settings_repo(tmp_path_factory) -> Path:
     return repo
 
 
-@pytest.fixture(scope="session")
+@pytest.fixture
 def app(settings_repo):
-    """One app per session: CnaasYamlCliApp.__init__ deletes cmd2 builtins and can't run twice."""
+    """A fresh app per test, started in the fixture settings repo."""
     old_cwd = os.getcwd()
     os.chdir(settings_repo)
     try:

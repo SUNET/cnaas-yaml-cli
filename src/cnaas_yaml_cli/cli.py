@@ -83,22 +83,24 @@ class CnaasYamlCliApp(cmd2.Cmd):
     """A simple cmd2 application."""
     complete_cd = functools.partialmethod(cmd2.Cmd.path_complete, path_filter=os.path.isdir)
 
+    # Hide cmd2 built-in commands that are not useful here. cmd2 only treats
+    # callable do_* attributes as commands, so None removes them for this app.
+    do_run_pyscript = None
+    do_run_script = None
+    do__relative_run_script = None
+    do_shortcuts = None
+
     def __init__(self):
-        super().__init__(multiline_commands=["multilineset"])
+        # no @/@@ shortcuts, they run scripts
+        super().__init__(multiline_commands=["multilineset"], shortcuts={"?": "help", "!": "shell"})
         self.validate_repo()
         self._set_prompt()
-        self.register_precmd_hook(self.color_prompt_input)
-        self.debug = True
-        remove_bulitins = ["do_run_pyscript", "do_run_script", "do_shortcuts", "do_set"]
-        setattr(self, "do_cli_set", super(CnaasYamlCliApp, self).do_set)
-        for cmd in remove_bulitins:
-            delattr(cmd2.Cmd, cmd)
         if DATAMODEL is None and self.valid_repo:
             self.get_datamodel(None)
 
-    def color_prompt_input(self, data: cmd2.plugin.PrecommandData) -> cmd2.plugin.PrecommandData:
-        print(data.statement)
-        return data
+    def do_cli_set(self, statement: cmd2.Statement) -> None:
+        """Change settings of the CLI itself, ex: cli_set debug true (cmd2's built-in set command, renamed since set edits yaml)"""
+        return cmd2.Cmd.do_set(self, statement)
 
     def _set_prompt(self) -> None:
         """Set prompt so it displays the current working directory."""
